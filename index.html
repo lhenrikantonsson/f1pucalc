@@ -9,27 +9,6 @@ f1-power-unit-2026-vs-2025 (2).html
 File
 This seems wrong? I think fuel flow might be literally calculated per hour, while in reality it is always adjusted to match any period? 
 
-Worked for 6m 40s
-Fixed. The SC section now separates the full energy chain:
-
-Fuel input to SC: chemical fuel energy consumed
-
-Normal ICE thermal loss: ordinary combustion inefficiency
-
-ICE shaft energy to generator: mechanical power available after combustion losses
-
-SC conversion loss: only the additional shaft-to-electric loss
-
-Electric delivered: usable SC electrical energy
-
-“SC waste” is no longer used as a bucket for all fuel losses. The charts, comparison panel, legend, input summary, and tooltips now use the clearer accounting. The JSX syntax check passed.
-
-f1-power-unit-2026-vs-2025-full-app-sc-accounting-fixed.html
-
-
-
-Good. Bedcause everything amber/red/yellow IS conbustion, so seems honest and clrear. COmbined they are what pure ICE putput would be
-
 Worked for 34s
 Yes, with one important accounting distinction:
 
@@ -103,8 +82,6 @@ SC electric plus conversion loss. This is the shaft energy that could have drive
 That exposes the central tradeoff neatly: the generator does not create additional combustion energy, it repackages some shaft power as electricity and loses a slice during conversion.
 
 
-One more thing: We houdl add an honest split based on actual "to wheel" source. So we DO consider SC electric, but the real sustained level based on energy we have. Makes sense?
-
 Worked for 2m 30s
 Yes, that distinction makes sense. I added two separate honest views:
 
@@ -128,9 +105,53 @@ f1-power-unit-2026-vs-2025-full-app-wheel-source-split.html
 
 
 
+I think we need to either HIDE 10 ms approach in tooltips OR explain clear that it is how we approximate continuous fuel flow?
+
+Worked for 2m 58s
+Updated. The main interface now describes a continuous instantaneous fuel-flow ceiling, without foregrounding 10 ms.
+
+The 10 ms value appears only in technical tooltips, where it is explicitly explained as:
+
+An illustrative fuel packet used to make kg/h tangible
+
+Not a claim about the FIA meter’s sampling interval
+
+Not something that changes the calculated result
+
+Mathematically equivalent to applying the continuous kg/s rate
+
+f1-power-unit-2026-vs-2025-full-app-continuous-flow-explained.html
+
+
+
+Now try cleaning UI up. Many things are showed multipel times,feels liek input fields are all over the place...
+
+Worked for 4m 46s
+Cleaned up the interface:
+
+All editable parameters now live in one Scenario and assumptions panel.
+
+2025 and 2026 inputs are grouped into Fuel, Electric, and Superclipping sections.
+
+Result cards are now read-only and focused on headline output.
+
+Repeated pills, fuel summaries, peak estimates, and SC details were removed from the main view.
+
+Tank thresholds, theoretical peak power, and detailed SC accounting are folded into Advanced diagnostics.
+
+The comparison panel now shows only six distinct headline metrics.
+
+The original disclaimer and two-zone explanation remain, combined into one compact block.
+
+JSX syntax validation passed.
+
+f1-power-unit-2026-vs-2025-clean-ui.html
+
+
+
 Library
 /
-f1-power-unit-2026-vs-2025-full-app-wheel-source-split.html
+f1-power-unit-2026-vs-2025-clean-ui.html
 
 
 
@@ -154,6 +175,35 @@ f1-power-unit-2026-vs-2025-full-app-wheel-source-split.html
   input[type=number]::-webkit-inner-spin-button,
   input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   input[type=number] { -moz-appearance: textfield; }
+
+  details.clean-details { background: #0F1928; border: 1px solid #36527A; border-radius: 9px; }
+  details.clean-details > summary { cursor: pointer; list-style: none; padding: 11px 13px; color: #DCE8F7; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+  details.clean-details > summary::-webkit-details-marker { display: none; }
+  details.clean-details > summary::after { content: "+"; float: right; color: #AFC6E3; font-size: 15px; line-height: 1; }
+  details.clean-details[open] > summary::after { content: "−"; }
+  details.clean-details[open] > summary { border-bottom: 1px solid #36527A; }
+  .clean-details-body { padding: 12px 13px 13px; }
+  .common-controls-grid { display: grid; grid-template-columns: minmax(220px, 1.8fr) repeat(5, minmax(110px, 1fr)); gap: 10px; align-items: end; }
+  .era-inputs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .field-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .results-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .metric-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .advanced-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .comparison-grid { display: grid; grid-template-columns: minmax(170px, 1.4fr) repeat(3, minmax(90px, .75fr)); gap: 8px; align-items: center; }
+  @media (max-width: 1120px) {
+    .common-controls-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 820px) {
+    .era-inputs-grid, .results-grid { grid-template-columns: 1fr; }
+    .common-controls-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .metric-grid, .advanced-grid { grid-template-columns: 1fr; }
+    .comparison-grid { grid-template-columns: 1.2fr repeat(3, .8fr); font-size: 11px; }
+  }
+  @media (max-width: 560px) {
+    .common-controls-grid, .field-grid { grid-template-columns: 1fr; }
+  }
+
 </style>
 </head>
 <body>
@@ -266,9 +316,11 @@ function Tip({ children, text, block, style }) {
 const KG_PER_LITER = 0.745;
 const FLOW_STEP_MS = 10;
 
-// Fuel-flow input remains kg/h, but the regulatory ceiling is applied to each
-// small time slice. This prevents fuel from being borrowed from one moment and
-// spent above the instantaneous limit in another moment.
+// Fuel-flow input remains kg/h. FLOW_STEP_MS is used only to express the
+// continuous rate as a small illustrative packet in technical tooltips. The lap
+// totals use the mathematically equivalent continuous-rate calculation, so this
+// is not a claim about the FIA meter's real sampling interval. Unused flow is
+// never banked and spent above the instantaneous ceiling later.
 function fuelFlowStepLimits(d) {
   const stepSec = FLOW_STEP_MS / 1000;
   const maxFuelKgPerStep = Math.max(0, d.fuelFlowKgh) / 3600 * stepSec;
@@ -557,384 +609,101 @@ function StatItem({ label, val, unit, color, tip }) {
 }
 
 // ── Era card ──────────────────────────────────────────────────────────────────
-function EraCard({ label, accentColor, headerBg, p, pw, throttlePct, lapTime, era, setEra }) {
+function EraCard({ label, accentColor, headerBg, p, pw, throttlePct, lapTime, era }) {
+  const statusText = p.tankLimitsEnteredFlow ? "tank-limited profile" : "flow profile available";
+  const statusColor = p.tankLimitsEnteredFlow ? C.scElec : C.green;
+  const whatIfTotalKw = Math.max(0, pw.icePeakKw || 0) + Math.max(0, pw.elecOnKw || 0);
+
+  const Metric = ({ label, value, unit, color = C.text, sub, tip }) => {
+    const body = (
+      <div style={{ background: C.surf3, border: `1px solid ${C.border}`, borderRadius: 7, padding: "9px 10px", minHeight: 73 }}>
+        <div style={{ fontSize: 9, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 5 }}>{label}</div>
+        <div style={{ fontSize: 23, lineHeight: 1, fontWeight: 700, color }}>{value} <span style={{ fontSize: 10, color: C.muted, fontWeight: 400 }}>{unit}</span></div>
+        {sub && <div style={{ fontSize: 9, color: C.dim, marginTop: 5, lineHeight: 1.35 }}>{sub}</div>}
+      </div>
+    );
+    return tip ? <Tip text={tip}>{body}</Tip> : body;
+  };
+
   return (
-    <div style={{ flex: 1, minWidth: 0, background: C.surf2, border: `1px solid ${accentColor}55`, borderRadius: 10, padding: "1rem 1.25rem" }}>
-      <div style={{ textAlign: "center", fontSize: 12, fontWeight: 700, color: accentColor, letterSpacing: "0.14em", textTransform: "uppercase", padding: "7px 0", background: headerBg, borderRadius: 6, marginBottom: 14 }}>
-        {label}
+    <section style={{ minWidth: 0, background: C.surf2, border: `1px solid ${accentColor}77`, borderRadius: 11, padding: "14px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 10px", background: headerBg, borderRadius: 7, marginBottom: 10 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: accentColor, letterSpacing: "0.13em", textTransform: "uppercase" }}>{label}</div>
+        <div style={{ fontSize: 9, color: statusColor, border: `1px solid ${statusColor}88`, borderRadius: 999, padding: "3px 7px", textTransform: "uppercase", letterSpacing: ".05em", whiteSpace: "nowrap" }}>{statusText}</div>
       </div>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10 }}>
-        <Tip text={"Total useful energy delivered per lap.\nRegenerated electric + SC electric delivered + pure ICE output.\nSC conversion loss and normal combustion losses are excluded — they never reached the wheels."}>
-          <div>
-            <span style={{ fontSize: 36, fontWeight: 700, color: C.text, lineHeight: 1 }}>{fmt(p.totalOut)}</span>
-            <span style={{ fontSize: 12, color: C.muted, marginLeft: 6 }}>MJ / lap</span>
-          </div>
-        </Tip>
-        <div style={{ textAlign: "right" }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: C.muted }}>{fmtI(p.totalOutGP)} MJ total</div>
-          {p.scConversionLoss > 0.001 && <div style={{ fontSize: 11, color: C.wasteLt }}>
-            <Tip text={`SC fuel input: ${fmt(p.scFuelInput)} MJ/lap.
-Normal ICE thermal loss: ${fmt(p.scCombustionLoss)} MJ/lap.
-ICE shaft into generator: ${fmt(p.scMechRequired)} MJ/lap.
-Extra shaft-to-electric conversion loss: ${fmt(p.scConversionLoss)} MJ/lap.
-Electric delivered: ${fmt(p.scElec)} MJ/lap.`}>
-              SC conversion loss {fmt(p.scConversionLossPct, 1)}% of shaft input
-            </Tip>
-          </div>}
+      <div className="metric-grid">
+        <Metric
+          label="Sustained WOT estimate"
+          value={fmtI(pw.onKw * 1.34102)} unit="hp" color={C.text}
+          sub={`${fmtI(pw.onKw)} kW · energy + deployment constrained`}
+          tip={`Main sustained full-throttle estimate. Direct ICE is constrained by the two-zone fuel profile and instantaneous flow ceiling. Electric is constrained by the entered lap energy and deployment limits.`}
+        />
+        <Metric
+          label="Average full-lap power"
+          value={fmtI(pw.avgKw * 1.34102)} unit="hp"
+          sub={`${fmtI(pw.avgKw)} kW across the complete lap`}
+          tip="Total useful wheel energy divided by full lap time. This includes braking zones, corners and all non-WOT time."
+        />
+        <Metric
+          label="Useful wheel energy"
+          value={fmt(p.totalOut)} unit="MJ/lap" color={accentColor}
+          sub={`${fmtI(p.totalOutGP)} MJ across the GP`}
+          tip="Regenerated electric + SC electricity delivered + direct ICE output. Conversion and combustion losses are excluded because they do not reach the wheels."
+        />
+      </div>
+
+      <div style={{ marginTop: 10 }}>
+        <Bars p={p} />
+      </div>
+
+      <div style={{ marginTop: 9, background: C.surf3, border: `1px solid ${C.border}`, borderRadius: 7, padding: "9px 10px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginBottom: 5 }}>
+          <div style={{ fontSize: 9, color: C.text, textTransform: "uppercase", letterSpacing: ".06em", fontWeight: 700 }}>Actual to-wheel split · sustained WOT</div>
+          <div style={{ fontSize: 9, color: C.dim }}>delivery route, not energy origin</div>
+        </div>
+        <div style={{ display: "flex", height: 12, borderRadius: 4, overflow: "hidden", background: "#08101c", border: `1px solid ${C.border2}` }}>
+          <Tip text={`Direct ICE at wheels: ${fmtI(pw.iceOnKw)} kW / ${fmtI(pw.iceOnKw * 1.34102)} hp (${fmt(pw.sustainedWheelIcePct,1)}%).`} block style={{ width: `${pw.sustainedWheelIcePct}%`, height: "100%", background: C.ice }} />
+          <Tip text={`Electric motor at wheels: ${fmtI(pw.elecOnKw)} kW / ${fmtI(pw.elecOnKw * 1.34102)} hp (${fmt(pw.sustainedWheelElecPct,1)}%). Includes SC electricity because this bar describes the final delivery route.`} block style={{ width: `${pw.sustainedWheelElecPct}%`, height: "100%", background: C.elec }} />
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginTop: 5 }}>
+          <span style={{ fontSize: 10, color: C.ice, fontWeight: 700 }}>ICE {fmtI(pw.iceOnKw * 1.34102)} hp · {fmt(pw.sustainedWheelIcePct,1)}%</span>
+          <span style={{ fontSize: 10, color: C.elec, fontWeight: 700, textAlign: "right" }}>Electric {fmtI(pw.elecOnKw * 1.34102)} hp · {fmt(pw.sustainedWheelElecPct,1)}%</span>
         </div>
       </div>
 
-      <Bars p={p} />
-
-      {/* Bucket pills */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 5, marginTop: 8 }}>
-        {[
-          { label: "Regen elec",  pct: p.pctRegen,   mj: p.regenElec,  color: C.elec,   tip: "Regenerated electric (MGU-K + MGU-H).\nKinetic braking + exhaust heat recovery.\nCompletely fuel-free — the real green number." },
-          { label: "SC conv. loss", pct: p.pctScWaste, mj: p.scConversionLoss, color: C.wasteLt, tip: `Extra loss only in the shaft-to-electric conversion stage.
-Fuel input: ${fmt(p.scFuelInput)} MJ
-Normal ICE thermal loss: ${fmt(p.scCombustionLoss)} MJ
-Shaft into generator: ${fmt(p.scMechRequired)} MJ
-Electric delivered: ${fmt(p.scElec)} MJ` },
-          { label: "SC elec",     pct: p.pctScElec,   mj: p.scElec,     color: C.scElec, tip: "Superclipped electric delivered.\nFuel burned → ICE → generator → electric output.\nFuel-origin energy presented as electric." },
-          { label: "Pure ICE",    pct: p.pctIce,      mj: p.pureIceOut, color: C.ice,    tip: "Pure ICE output.\nRemaining fuel after regen and SC allocation,\nconverted at ICE efficiency to wheel power." },
-        ].map((s, i) => (
-          <Tip key={i} text={s.tip}>
-            <div style={{ background: C.surf3, border: `1px solid ${C.border}`, borderRadius: 6, padding: "7px 8px", textAlign: "center" }}>
-              <div style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 3 }}>{s.label}</div>
-              <div style={{ fontSize: 17, fontWeight: 700, color: s.color }}>{fmt(s.pct, 1)}%</div>
-              <div style={{ fontSize: 11, color: C.muted, marginTop: 1 }}>{fmt(s.mj)} MJ</div>
-            </div>
-          </Tip>
-        ))}
-      </div>
-
-      {/* Power */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginTop: 8 }}>
-        <Tip text={"Average horsepower across the full lap.\nCalculation: total output MJ ÷ lap time in seconds × 1341.\nIncludes braking zones, slow corners — everything.\nThis is the true average, not peak power."}>
-          <div style={{ background: C.surf3, border: `1px solid ${C.border}`, borderRadius: 6, padding: "9px 10px" }}>
-            <div style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 4 }}>Avg power — full lap</div>
-            <div style={{ fontSize: 24, fontWeight: 700, color: C.text, lineHeight: 1 }}>
-              {fmtI(pw.avgKw * 1.34102)} <span style={{ fontSize: 12, color: C.muted, fontWeight: 400 }}>hp</span>
-            </div>
-            <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>{fmtI(pw.avgKw)} kW · energy ÷ lap time</div>
+      <details className="clean-details" style={{ marginTop: 9 }}>
+        <summary>Advanced diagnostics</summary>
+        <div className="clean-details-body">
+          <div className="advanced-grid">
+            <StatItem label="Modeled WOT ICE flow" val={fmt(p.modeledWotFlowKgh, 1)} unit={`kg/h of ${fmt(era.fuelFlowKgh,1)}`} color={C.ice} tip="The main scenario's WOT fuel flow after preserving the selected two-zone profile and respecting race fuel." />
+            <StatItem label="Tank required at entered flow" val={fmt(p.fullFlowTankKg, 1)} unit="kg / GP" color={p.fullFlowTankDeltaKg > .01 ? C.red : C.green} tip="Race fuel required to sustain the entered flow through Zone A and the selected Zone B fraction for the complete GP." />
+            <StatItem label="Tank crossover flow" val={fmt(p.tankCrossoverFlowKgh, 1)} unit="kg/h" color={C.extra} tip="Secondary inverse reference only: the maximum two-zone flow rate the selected tank can support. This is not a tank size." />
+            <StatItem label="Regulatory ICE peak" val={fmtI(pw.icePeakKw * 1.34102)} unit="hp" color={C.ice} tip="Instantaneous ICE ceiling implied by the entered fuel-flow limit, fuel energy density and thermal efficiency." />
+            <StatItem label="Electric peak capacity" val={fmtI(pw.electricPeakKw * 1.34102)} unit="hp" color={C.elec} tip="MGU-K deployment ceiling plus the estimated MGU-H peak where applicable. This is a rate ceiling, not necessarily sustainable for the whole WOT window." />
+            <StatItem label="Peak-flow what-if" val={fmtI(whatIfTotalKw * 1.34102)} unit="hp" color={C.extra} tip="Diagnostic only. Regulatory peak ICE plus the electric power sustainable from current lap inputs. This does not feed the main scenario." />
           </div>
-        </Tip>
-        <Tip text={`Estimated sustained power during the full-throttle (WOT) portion of the lap.
 
-The regulatory kg/h figure is only a maximum instantaneous ceiling. To avoid treating that ceiling as realistic throughout the lap, the ICE fuel budget is divided between:
-• Zone A: flat-out time, allowed up to the ceiling
-• Zone B: the rest of the lap, assigned the editable average flow fraction
-
-Zone B is a sensibility check, not claimed telemetry. It reserves fuel for partial-load acceleration, corner exits and other non-flat running, preventing all lap fuel from being unrealistically concentrated into WOT. Every ${FLOW_STEP_MS} ms slice remains individually capped. Electric delivery is capped separately by the entered deployment limits.
-
-Modeled WOT ICE flow: ${fmt(p.modeledWotFlowKgh, 1)} kg/h. Regulatory ceiling: ${fmt(era.fuelFlowKgh, 1)} kg/h.`}>
-          <div style={{ background: C.surf3, border: `1px solid ${C.border}`, borderRadius: 6, padding: "9px 10px" }}>
-            <div style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 4 }}>Sustained power — full throttle est.</div>
-            <div style={{ fontSize: 24, fontWeight: 700, color: C.text, lineHeight: 1 }}>
-              {fmtI(pw.onKw * 1.34102)} <span style={{ fontSize: 12, color: C.muted, fontWeight: 400 }}>hp</span>
-            </div>
-            <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>{fmtI(pw.onKw)} kW · ICE sensibility-checked profile</div>
-            <div style={{ marginTop: 7, paddingTop: 7, borderTop: `1px solid ${C.border}` }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
-                <div style={{ fontSize: 9, color: C.text, textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 700 }}>
-                  Actual to-wheel split · sustained
-                </div>
-                <div style={{ fontSize: 9, color: C.dim }}>energy + deploy limited</div>
+          {p.scElec > 0.001 && (
+            <div style={{ marginTop: 10, paddingTop: 9, borderTop: `1px solid ${C.border}` }}>
+              <div style={{ fontSize: 9, color: C.scElec, textTransform: "uppercase", letterSpacing: ".07em", fontWeight: 700, marginBottom: 6 }}>Superclipping energy chain</div>
+              <div className="advanced-grid">
+                <StatItem label="Fuel input to SC" val={fmt(p.scFuelInput)} unit="MJ/lap" color={C.ice} tip="Total chemical fuel energy committed to the selected SC target." />
+                <StatItem label="Normal combustion loss" val={fmt(p.scCombustionLoss)} unit="MJ/lap" color={C.red} tip="Ordinary ICE thermal loss before shaft power reaches the generator." />
+                <StatItem label="Shaft into generator" val={fmt(p.scMechRequired)} unit="MJ/lap" color={C.ice} tip="Mechanical ICE output diverted to the generator. SC electric plus SC conversion loss equals this amount." />
+                <StatItem label="SC conversion loss" val={fmt(p.scConversionLoss)} unit="MJ/lap" color={C.wasteLt} tip="Only the additional shaft-to-electric conversion loss." />
+                <StatItem label="SC electric delivered" val={fmt(p.scElec)} unit="MJ/lap" color={C.scElec} tip="Usable electric energy delivered from the SC path." />
+                <StatItem label="Fuel-to-electric efficiency" val={fmt(p.scFuelToElectricEff,1)} unit="%" color={C.scElec} tip="SC electric delivered divided by total chemical fuel energy committed to SC." />
               </div>
-              <div style={{ display: "flex", height: 10, borderRadius: 3, overflow: "hidden", background: "#08101c", border: `1px solid ${C.border2}` }}>
-                <Tip text={`DIRECT ICE AT WHEELS
-${fmtI(pw.iceOnKw)} kW · ${fmtI(pw.iceOnKw * 1.34102)} hp
-${fmt(pw.sustainedWheelIcePct, 1)}% of the modeled sustained WOT total.
-
-This uses only the direct ICE energy assigned to the flat-out zone and remains capped by both the modeled tank profile and the regulatory fuel-flow ceiling.`} block style={{ width: `${pw.sustainedWheelIcePct}%`, height: "100%", background: C.ice }} />
-                <Tip text={`ELECTRIC AT WHEELS
-${fmtI(pw.elecOnKw)} kW · ${fmtI(pw.elecOnKw * 1.34102)} hp
-${fmt(pw.sustainedWheelElecPct, 1)}% of the modeled sustained WOT total.
-
-Includes recovered MGU energy and SC electricity because both reach the wheels through the electric motor. This is a delivery-path split, not an energy-origin claim.`} block style={{ width: `${pw.sustainedWheelElecPct}%`, height: "100%", background: C.elec }} />
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginTop: 5 }}>
-                <span style={{ fontSize: 10, color: C.ice, fontWeight: 700 }}>Direct ICE: {fmtI(pw.iceOnKw * 1.34102)} hp · {fmt(pw.sustainedWheelIcePct, 1)}%</span>
-                <span style={{ fontSize: 10, color: C.elec, fontWeight: 700, textAlign: "right" }}>Electric: {fmtI(pw.elecOnKw * 1.34102)} hp · {fmt(pw.sustainedWheelElecPct, 1)}%</span>
-              </div>
-              <div style={{ fontSize: 9, color: C.muted, lineHeight: 1.45, marginTop: 4 }}>
-                SC electricity is counted as electric here because this split describes the final delivery route to the wheels. The separate origin split still counts SC as combustion-origin.
-              </div>
-            </div>
-          </div>
-        </Tip>
-      </div>
-
-      {/* Fuel Flow Limit */}
-      <div style={{ marginTop: 8 }}>
-        <Tip text={`Regulated maximum fuel-flow input, kept in kg/h.
-
-Internally it becomes a ceiling for every ${FLOW_STEP_MS} ms slice:
-maximum fuel in one slice = kg/h ÷ 3600 × ${FLOW_STEP_MS / 1000} s.
-
-The second zone exists as an ICE-power sensibility check. The headline flow limit tells us what the engine may do at an instant, not what it realistically does for every second. Flat-out slices may use up to the ceiling; the rest-of-lap slices use the editable average percentage. This keeps some fuel assigned to partial-load running instead of letting the model concentrate the whole lap budget into WOT. If the race allocation is tighter, both zones are scaled together.`}>
-          <div style={{ background: C.surf3, border: `1px solid ${C.border}`, borderRadius: 6, padding: "10px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 700 }}>Fuel Flow Limit</div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <NumInput value={era.fuelFlowKgh} onChange={v => setEra(d => ({ ...d, fuelFlowKgh: v }))} color={C.text} width={70} />
-                <span style={{ fontSize: 14, color: C.dim, fontWeight: 700 }}>kg/h</span>
-              </div>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8, paddingTop: 7, borderTop: `1px solid ${C.border}` }}>
-              <div>
-                <div style={{ fontSize: 9, color: C.muted, textTransform: "uppercase" }}>Zone A · flat-out flow</div>
-                <div style={{ fontSize: 13, color: C.ice, fontWeight: 700 }}>{fmt(p.modeledWotFlowKgh, 1)} kg/h</div>
-              </div>
-              <div>
-                <div style={{ fontSize: 9, color: C.muted, textTransform: "uppercase" }}>Zone B · rest-of-lap check</div>
-                <div style={{ fontSize: 13, color: C.ice, fontWeight: 700 }}>{fmt(p.modeledNonWotFlowKgh, 1)} kg/h</div>
-              </div>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 7 }}>
-              <div style={{ background: `${C.elec}0D`, border: `1px solid ${C.elec}55`, borderRadius: 5, padding: "6px 7px" }}>
-                <div style={{ fontSize: 9, color: C.elec, textTransform: "uppercase", letterSpacing: "0.05em" }}>Zone A · flat-out</div>
-                <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>{fmt(p.wotFrac * 100, 1)}% of lap time · {fmt(p.wotFuelShare * 100, 1)}% of modeled ICE fuel</div>
-              </div>
-              <div style={{ background: `${C.ice}0D`, border: `1px solid ${C.ice}55`, borderRadius: 5, padding: "6px 7px" }}>
-                <div style={{ fontSize: 9, color: C.ice, textTransform: "uppercase", letterSpacing: "0.05em" }}>Zone B · sensibility check</div>
-                <div style={{ fontSize: 10, color: C.muted, marginTop: 2 }}>{fmt(p.nonWotFrac * 100, 1)}% of lap time · {fmt(p.nonWotFuelShare * 100, 1)}% of modeled ICE fuel</div>
-              </div>
-            </div>
-            <div style={{ fontSize: 10, color: p.flowCapped ? C.red : C.dim, marginTop: 6 }}>
-              {p.flowCapped
-                ? `The two-zone check can pass only ${fmt(p.fuelKgLap, 3)} kg this lap, below the ${fmt(p.nominalFuelKgLap, 3)} kg tank allocation.`
-                : `The race allocation scales both zones to ${fmt(p.profileScale * 100, 1)}% of their maximum modeled demand.`}
-            </div>
-
-            <div style={{ marginTop: 8, paddingTop: 8, borderTop: `1px dashed ${C.border2}` }}>
-              <div style={{ fontSize: 9, color: C.extra, textTransform: "uppercase", letterSpacing: "0.07em", fontWeight: 700, marginBottom: 6 }}>
-                Tank-size threshold · extra diagnostic
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: 7 }}>
-                <div style={{ background: `${C.extra}0D`, border: `1px solid ${C.extra}66`, borderRadius: 5, padding: "7px 8px" }}>
-                  <div style={{ fontSize: 9, color: C.muted, textTransform: "uppercase", letterSpacing: "0.04em" }}>Tank required at entered flow</div>
-                  <div style={{ fontSize: 18, color: C.extra, fontWeight: 700, marginTop: 2 }}>{fmt(p.fullFlowTankKg, 1)} <span style={{ fontSize: 10, color: C.dim }}>kg / GP</span></div>
-                  <div style={{ fontSize: 9, color: C.muted, lineHeight: 1.45, marginTop: 3 }}>This is the actual tank-size threshold needed to sustain the entered fuel-flow limit through the selected two-zone lap profile.</div>
-                </div>
-                <div style={{ background: `${C.extra}0D`, border: `1px solid ${C.extra}55`, borderRadius: 5, padding: "7px 8px" }}>
-                  <div style={{ fontSize: 9, color: C.muted, textTransform: "uppercase", letterSpacing: "0.04em" }}>Selected tank</div>
-                  <div style={{ fontSize: 18, color: C.text, fontWeight: 700, marginTop: 2 }}>{fmt(p.fuelKg, 1)} <span style={{ fontSize: 10, color: C.dim }}>kg</span></div>
-                  <div style={{ fontSize: 9, color: p.fullFlowTankDeltaKg > 0.01 ? C.red : C.green, lineHeight: 1.45, marginTop: 3 }}>
-                    {p.fullFlowTankDeltaKg > 0.01
-                      ? `Short by ${fmt(p.fullFlowTankDeltaKg, 1)} kg at the entered flow/profile.`
-                      : `${fmt(Math.abs(p.fullFlowTankDeltaKg), 1)} kg of headroom at the entered flow/profile.`}
-                  </div>
-                </div>
-              </div>
-              <div style={{ fontSize: 9, color: p.tankLimitsEnteredFlow ? C.red : C.green, marginTop: 6, lineHeight: 1.5 }}>
-                {p.tankLimitsEnteredFlow
-                  ? `The selected tank is the tighter constraint. Main sustained ICE power is therefore scaled below the ${fmt(era.fuelFlowKgh, 1)} kg/h regulatory ceiling.`
-                  : `The selected tank is large enough for this profile. The entered ${fmt(era.fuelFlowKgh, 1)} kg/h limit remains the tighter constraint.`}
-              </div>
-              <div style={{ fontSize: 9, color: C.dim, marginTop: 5, lineHeight: 1.45 }}>
-                Secondary reference only: the current tank corresponds to a profile crossover of <span style={{ color: C.extra, fontWeight: 700 }}>{fmt(p.tankCrossoverFlowKgh, 1)} kg/h</span>. That number is a flow rate, not a tank size.
-              </div>
-            </div>
-          </div>
-        </Tip>
-      </div>
-
-      {/* Electric boost + peak power analysis */}
-      <div style={{ marginTop: 8, background: `${C.elec}10`, border: `1px solid ${C.elec}66`, borderRadius: 6, padding: "8px 10px" }}>
-        <div style={{ fontSize: 10, color: C.elec, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 8, fontWeight: 700 }}>
-          <Tip text={"Peak power estimate — reads carefully before sharing!\n\nICE peak: derived from the regulated fuel flow limit.\nfuelFlow (kg/h) ÷ 3600 × fuel density (MJ/kg) × ICE eff = peak ICE kW.\nThis is a hard ceiling set by FIA regulations — no multiplier needed.\n\nMGU-K peak: the regulated maximum deployment rate.\n2025: 120 kW  |  2026: ~350 kW. Editable below.\n\nMGU-H peak: the lap-average (MJ ÷ lapTime) scaled by a peak\nmultiplier, since MGU-H output is NOT flow-limited — it spikes\ndramatically on long straights where exhaust flow is highest.\n⚠ The MGU-H peak multiplier is a rough estimate. Real peak\ncould be 2-4× the lap average depending on turbo characteristics,\nexhaust temperature, and deployment strategy. Treat as ballpark.\n\nTotal peak HP = (ICE peak + MGU-K limit + MGU-H avg × mult) × 1.341"}>Peak power estimate (?)</Tip>
-        </div>
-
-        {/* Inputs row */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 8 }}>
-          <div style={{ background: C.surf3, border: `1px solid ${C.border}`, borderRadius: 5, padding: "7px 8px" }}>
-            <div style={{ fontSize: 9, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>
-              <Tip text={"Regulated MGU-K maximum deployment rate.\n2025 regs: 120 kW  |  2026 regs: ~350 kW.\nThis is the controlled electric boost the driver fires on straights."}>MGU-K deploy limit</Tip>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-              <NumInput value={era.mgukDeployKw} onChange={v => setEra(d => ({ ...d, mgukDeployKw: v }))} color={C.elec} width={60} />
-              <span style={{ fontSize: 10, color: C.dim }}>kW</span>
-            </div>
-          </div>
-          {era.mguhLap > 0 ? (
-            <div style={{ background: C.surf3, border: `1px solid ${C.border}`, borderRadius: 5, padding: "7px 8px" }}>
-              <div style={{ fontSize: 9, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>
-                <Tip text={"MGU-H peak multiplier — how much higher than the lap average\nthe MGU-H outputs at peak (full throttle, long straight).\n\n⚠ ROUGH ESTIMATE ONLY. MGU-H is not flow-limited — it depends\non turbo speed, exhaust heat, and deployment strategy.\nTypical range: 1.5× to 3×. Default 1.5× is conservative."}>MGU-H peak mult ⚠</Tip>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                <NumInput value={era.mguhPeakMult} onChange={v => setEra(d => ({ ...d, mguhPeakMult: v }))} color={C.elec} width={60} />
-                <span style={{ fontSize: 10, color: C.dim }}>×avg</span>
-              </div>
-            </div>
-          ) : (
-            <div style={{ background: C.surf3, border: `1px solid ${C.border}`, borderRadius: 5, padding: "7px 8px", opacity: 0.72 }}>
-              <div style={{ fontSize: 9, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>
-                MGU-H peak mult
-              </div>
-              <div style={{ fontSize: 11, color: C.dim, marginTop: 5 }}>N/A in 2026</div>
             </div>
           )}
-        </div>
 
-        {/* Computed values row */}
-        {(() => {
-          const icePeakKw   = (era.fuelFlowKgh / 3600) * era.density * (era.iceEff / 100) * 1000;
-          const mguhAvgKw   = lapTime > 0 ? (era.mguhLap / lapTime) * 1000 : 0;
-          const mguhPeakKw  = era.mguhLap > 0 ? mguhAvgKw * (era.mguhPeakMult || 1.5) : 0;
-          const mgukKw      = era.mgukDeployKw || 0;
-          const totalPeakKw = icePeakKw + mgukKw + mguhPeakKw;
-          const boostSec    = mgukKw > 0 ? (era.mgukLap / mgukKw) * 1000 : 0;
-          return (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
-                <Tip text={`ICE peak power from fuel flow limit.\n${fmt(era.fuelFlowKgh)} kg/h ÷ 3600 × ${fmt(era.density)} MJ/kg × ${era.iceEff}% ICE eff\n= ${fmtI(icePeakKw)} kW peak ICE`}>
-                  <div style={{ background: C.surf3, border: `1px solid ${C.border}`, borderRadius: 5, padding: "7px 8px" }}>
-                    <div style={{ fontSize: 9, color: C.ice, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 3 }}>ICE peak</div>
-                    <div style={{ fontSize: 18, fontWeight: 700, color: C.ice }}>{fmtI(icePeakKw)} <span style={{ fontSize: 10, color: C.dim }}>kW</span></div>
-                    <div style={{ fontSize: 10, color: C.dim }}>{fmtI(icePeakKw * 1.341)} hp</div>
-                  </div>
-                </Tip>
-                <Tip text={`MGU-K fires at ${fmtI(mgukKw)} kW for ${fmt(boostSec, 1)}s per lap.\n${era.mguhLap > 0 ? `MGU-H outputs ~${fmtI(mguhAvgKw)} kW average, ${fmtI(mguhPeakKw)} kW at peak (${era.mguhPeakMult}× avg).\n` : ''}Total electric at peak boost moment: ${fmtI(mgukKw + mguhPeakKw)} kW`}>
-                  <div style={{ background: C.surf3, border: `1px solid ${C.border}`, borderRadius: 5, padding: "7px 8px" }}>
-                    <div style={{ fontSize: 9, color: C.elec, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 3 }}>Electric peak</div>
-                    <div style={{ fontSize: 18, fontWeight: 700, color: C.elec }}>{fmtI(mgukKw + mguhPeakKw)} <span style={{ fontSize: 10, color: C.dim }}>kW</span></div>
-                    <div style={{ fontSize: 10, color: C.dim }}>{fmt(boostSec, 1)}s MGU-K boost/lap</div>
-                  </div>
-                </Tip>
-                <Tip text={`Total peak power estimate.\nICE: ${fmtI(icePeakKw)} kW (flow-limited, hard ceiling)\nMGU-K: ${fmtI(mgukKw)} kW (regulated limit)\n${era.mguhLap > 0 ? `MGU-H: ~${fmtI(mguhPeakKw)} kW (${era.mguhPeakMult}× avg estimate ⚠)\n` : ''}Total: ${fmtI(totalPeakKw)} kW = ${fmtI(totalPeakKw * 1.341)} hp\n\n⚠ Total peak is an estimate based on maximum possible deployment overlap.`}>
-                  <div style={{ background: `${C.text}08`, border: `1px solid ${C.text}44`, borderRadius: 5, padding: "7px 8px" }}>
-                    <div style={{ fontSize: 9, color: C.text, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 3 }}>Total peak est. ⚠</div>
-                    <div style={{ fontSize: 22, fontWeight: 700, color: C.text }}>{fmtI(totalPeakKw * 1.341)} <span style={{ fontSize: 11, color: C.muted }}>hp</span></div>
-                    <div style={{ fontSize: 10, color: C.dim }}>{fmtI(totalPeakKw)} kW combined</div>
-                  </div>
-                </Tip>
-              </div>
-            </div>
-          );
-        })()}
-      </div>
-
-      {/* Explicitly secondary engineering what-if; never feeds the main scenario */}
-      {(() => {
-        const whatIfIceKw = Math.max(0, pw.icePeakKw || 0);
-        const whatIfElecKw = Math.max(0, pw.elecOnKw || 0);
-        const whatIfTotalKw = whatIfIceKw + whatIfElecKw;
-        const whatIfTotalHp = whatIfTotalKw * 1.34102;
-        const iceShare = whatIfTotalKw > 0 ? whatIfIceKw / whatIfTotalKw * 100 : 0;
-        const elecShare = whatIfTotalKw > 0 ? whatIfElecKw / whatIfTotalKw * 100 : 0;
-        return (
-          <div style={{ marginTop: 8, background: `${C.extra}0A`, border: `2px dashed ${C.extra}88`, borderRadius: 7, padding: "9px 10px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 7 }}>
-              <div style={{ fontSize: 10, color: C.extra, textTransform: "uppercase", letterSpacing: "0.09em", fontWeight: 700 }}>
-                Extra engineering what-if · not the main scenario
-              </div>
-              <div style={{ fontSize: 9, color: C.extra, border: `1px solid ${C.extra}88`, borderRadius: 999, padding: "2px 6px", whiteSpace: "nowrap", fontWeight: 700 }}>
-                DIAGNOSTIC ONLY
-              </div>
-            </div>
-            <div style={{ fontSize: 10, color: C.muted, lineHeight: 1.55, marginBottom: 8 }}>
-              This temporarily replaces the main model's sensibility-checked ICE level with the regulatory peak ICE implied by the entered fuel-flow limit for the entire WOT window. It then adds only the electric power that the current lap inputs can actually sustain after electric-energy and deployment caps. It does not alter any main result above.
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1.25fr 1fr", gap: 7 }}>
-              <Tip text={`EXTRA WHAT-IF ONLY.
-
-ICE is forced to the regulatory fuel-flow peak for the whole WOT window: ${fmtI(whatIfIceKw)} kW.
-Electric remains the current energy- and deployment-limited sustained value: ${fmtI(whatIfElecKw)} kW.
-
-This deliberately ignores the main tank/profile scaling for ICE, so use it as a ceiling-style comparison rather than a prediction.`}>
-                <div style={{ background: C.surf3, border: `1px solid ${C.extra}66`, borderRadius: 5, padding: "8px 9px" }}>
-                  <div style={{ fontSize: 9, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em" }}>Peak-flow ICE + available electric</div>
-                  <div style={{ fontSize: 23, color: C.text, fontWeight: 700, marginTop: 3 }}>{fmtI(whatIfTotalHp)} <span style={{ fontSize: 11, color: C.muted }}>hp sustained WOT</span></div>
-                  <div style={{ fontSize: 10, color: C.dim, marginTop: 2 }}>{fmtI(whatIfTotalKw)} kW combined</div>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 7, borderTop: `1px solid ${C.border}`, paddingTop: 5, marginTop: 6 }}>
-                    <span style={{ fontSize: 9, color: C.ice, fontWeight: 700 }}>ICE {fmtI(whatIfIceKw * 1.34102)} hp · {fmt(iceShare, 0)}%</span>
-                    <span style={{ fontSize: 9, color: C.elec, fontWeight: 700 }}>ELEC {fmtI(whatIfElecKw * 1.34102)} hp · {fmt(elecShare, 0)}%</span>
-                  </div>
-                </div>
-              </Tip>
-              <Tip text={`Fuel-flow-only tank requirement for the complete race.
-
-Entered flow is applied at 100% through Zone A and at ${fmt(p.nonWotFactor * 100, 1)}% through Zone B, for ${fmt(p.laps, 0)} laps.
-Required tank: ${fmt(p.fullFlowTankKg, 2)} kg.
-Selected tank: ${fmt(p.fuelKg, 2)} kg.
-
-This is a simplified profile requirement. It does not include formation-lap use, safety cars, lift-and-coast variations, fuel sampling reserve, or real telemetry.`}>
-                <div style={{ background: C.surf3, border: `1px solid ${C.extra}66`, borderRadius: 5, padding: "8px 9px" }}>
-                  <div style={{ fontSize: 9, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em" }}>Fuel-flow-only tank needed</div>
-                  <div style={{ fontSize: 21, color: C.extra, fontWeight: 700, marginTop: 3 }}>{fmt(p.fullFlowTankKg, 1)} <span style={{ fontSize: 11, color: C.muted }}>kg</span></div>
-                  <div style={{ fontSize: 10, color: C.dim, marginTop: 2 }}>to permit the entered two-zone flow profile for the GP</div>
-                  <div style={{ fontSize: 10, color: p.fullFlowTankDeltaKg > 0.01 ? C.red : C.green, marginTop: 6, paddingTop: 5, borderTop: `1px solid ${C.border}` }}>
-                    {p.fullFlowTankDeltaKg > 0.01
-                      ? `Shortfall: ${fmt(p.fullFlowTankDeltaKg, 1)} kg versus current tank`
-                      : `Headroom: ${fmt(Math.abs(p.fullFlowTankDeltaKg), 1)} kg versus current tank`}
-                  </div>
-                </div>
-              </Tip>
-            </div>
-            <div style={{ fontSize: 9, color: C.muted, marginTop: 7, lineHeight: 1.5 }}>
-              Tank-size result: the entered flow/profile requires <span style={{ color: C.extra, fontWeight: 700 }}>{fmt(p.fullFlowTankKg, 1)} kg</span> for the GP. Secondary flow reference: the current tank supports a crossover of <span style={{ color: C.extra, fontWeight: 700 }}>{fmt(p.tankCrossoverFlowKgh, 1)} kg/h</span>; that rate is not the tank-size threshold.
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* Fuel density */}
-      <div style={{ marginTop: 8, background: `${C.ice}12`, border: `1px solid ${C.ice}66`, borderRadius: 6, padding: "8px 10px" }}>
-        <div style={{ fontSize: 10, color: C.ice, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6, fontWeight: 700 }}>
-          <Tip text="How much energy is packed into each liter of fuel.\nF1 fuel density assumed at 0.745 kg/liter.\nHigher = more energetic fuel blend.">Fuel energy density</Tip>
-        </div>
-        <div style={{ display: "flex", gap: 20 }}>
-          <StatItem label="MJ per liter" val={fmt(mjPerLiter(p.fuelKg, p.fuelMJTotal), 1)} unit="MJ/ltr" color={C.ice} tip={"Total fuel energy ÷ liters in tank.\nF1 fuel: ~0.745 kg/liter.\nRepresents energy density of the fuel blend."} />
-          <StatItem label="Liters used" val={fmt(p.fuelKg / KG_PER_LITER, 1)} unit="ltr" color={C.ice} tip="Fuel mass ÷ 0.745 kg/liter = volume in tank." />
-          <StatItem label="Total fuel MJ" val={fmtI(p.fuelMJTotal)} unit="MJ" color={C.ice} tip="Total chemical energy in the fuel load.\nMass × energy density (MJ/kg)." />
-        </div>
-      </div>
-
-      {/* Regen detail */}
-      <div style={{ marginTop: 6, background: `${C.elec}18`, border: `1px solid ${C.elec}44`, borderRadius: 6, padding: "8px 10px" }}>
-        <div style={{ fontSize: 10, color: C.elec, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6, fontWeight: 700 }}>
-          <Tip text="Genuinely recovered energy — no fuel burned.\nMGU-K recovers kinetic energy under braking.\nMGU-H (2025 only) recovers exhaust heat.\nBoth deliver straight to the battery at full value.">Regenerated electric</Tip>
-        </div>
-        <div style={{ display: "flex", gap: 20 }}>
-          <StatItem label="MGU-K + MGU-H" val={fmt(p.regenElec)} unit="MJ/lap" color={C.elec} tip="Sum of kinetic (MGU-K) and heat (MGU-H) recovery per lap.\nThis is the genuine green number — no combustion involved." />
-          <StatItem label="Full GP" val={fmtI(p.regenElec * (p.totalOutGP / (p.totalOut || 1)))} unit="MJ" color={C.elec} tip="Regen electric scaled to the full race distance." />
-        </div>
-      </div>
-
-      {/* SC detail */}
-      {(p.scElec + p.scFuelInput) > 0.001 && (
-        <div style={{ marginTop: 6, background: `${C.scElec}12`, border: `1px solid ${C.scElec}66`, borderRadius: 6, padding: "9px 10px" }}>
-          <div style={{ fontSize: 10, color: C.scElec, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4, fontWeight: 700 }}>
-            <Tip text={"Superclipping energy chain. Fuel is combusted to make ICE shaft power, then a generator turns that shaft power into electricity. Normal ICE thermal loss is separated from the additional shaft-to-electric conversion loss."}>Superclipping energy accounting</Tip>
-          </div>
-          <div style={{ fontSize: 10, color: C.muted, lineHeight: 1.55, marginBottom: 8 }}>
-            <span style={{ color: C.ice, fontWeight: 700 }}>Fuel input</span> → <span style={{ color: C.text, fontWeight: 700 }}>ICE shaft to generator</span> → <span style={{ color: C.scElec, fontWeight: 700 }}>electric delivered</span>.
-            Only the final shaft-to-electric loss is labeled <span style={{ color: C.wasteLt, fontWeight: 700 }}>SC conversion loss</span>.
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 7 }}>
-            <div style={{ background: C.surf3, border: `1px solid ${C.ice}66`, borderRadius: 5, padding: "7px 8px" }}>
-              <StatItem label="Fuel input to SC" val={fmt(p.scFuelInput)} unit="MJ/lap" color={C.ice} tip="Total chemical fuel energy committed to producing the selected SC electricity." />
-            </div>
-            <div style={{ background: C.surf3, border: `1px solid ${C.border2}`, borderRadius: 5, padding: "7px 8px" }}>
-              <StatItem label="ICE shaft → generator" val={fmt(p.scMechRequired)} unit="MJ/lap" color={C.text} tip="Mechanical energy that survives normal ICE thermal losses and enters the generator." />
-            </div>
-            <div style={{ background: C.surf3, border: `1px solid ${C.scElec}66`, borderRadius: 5, padding: "7px 8px" }}>
-              <StatItem label="Electric delivered" val={fmt(p.scElec)} unit="MJ/lap" color={C.scElec} tip={`Target SC electricity delivered. Overall fuel-to-electric efficiency here is ${fmt(p.scFuelToElectricEff, 1)}%.`} />
-            </div>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7, marginTop: 7 }}>
-            <div style={{ background: `${C.ice}0D`, border: `1px solid ${C.ice}55`, borderRadius: 5, padding: "7px 8px" }}>
-              <StatItem label="Normal ICE thermal loss" val={fmt(p.scCombustionLoss)} unit="MJ/lap" color={C.ice} tip="Heat lost while combusting the fuel allocated to SC. This is normal ICE inefficiency, not the extra generator-conversion penalty." />
-            </div>
-            <div style={{ background: `${C.wasteLt}12`, border: `1px solid ${C.wasteLt}77`, borderRadius: 5, padding: "7px 8px" }}>
-              <StatItem label="SC conversion loss" val={fmt(p.scConversionLoss)} unit="MJ/lap" color={C.wasteLt} tip={`Extra energy lost after combustion while converting ICE shaft power into electricity. ${fmt(p.scConversionLossPct, 1)}% of shaft energy entering the generator.`} />
-            </div>
+          <div style={{ fontSize: 9, color: C.muted, lineHeight: 1.5, marginTop: 10, paddingTop: 8, borderTop: `1px solid ${C.border}` }}>
+            Diagnostic values are secondary context. They do not replace the main sustained-WOT estimate above.
           </div>
         </div>
-      )}
-    </div>
+      </details>
+    </section>
   );
 }
 
@@ -1018,123 +787,46 @@ The smaller of the race-tank allocation and the two-zone ICE sensibility profile
 };
 
 function ComparerPanel({ p25, p26, pw25, pw26 }) {
-  const honestRows = [
-    { label: "True green %",  unit: "%",     good: "up",      fmtFn: v => fmt(v,1), v25: p25.honestPctGreen,   v26: p26.honestPctGreen   },
-    { label: "Combustion %",  unit: "%",     good: "down",    fmtFn: v => fmt(v,1), v25: p25.honestPctCombust, v26: p26.honestPctCombust },
-  ];
-  const deliveryRows = [
-    { label: "Sustained wheel ICE %",      unit: "%", good: "neutral", fmtFn: v => fmt(v,1), v25: pw25.sustainedWheelIcePct,  v26: pw26.sustainedWheelIcePct  },
-    { label: "Sustained wheel electric %", unit: "%", good: "neutral", fmtFn: v => fmt(v,1), v25: pw25.sustainedWheelElecPct, v26: pw26.sustainedWheelElecPct },
-  ];
   const rows = [
-    { label: "Total output",        unit: "MJ/lap", good: "up",      fmtFn: fmt,  v25: p25.totalOut,     v26: p26.totalOut     },
-    { label: "GP total",            unit: "MJ",     good: "up",      fmtFn: fmtI, v25: p25.totalOutGP,   v26: p26.totalOutGP   },
-    { label: "Avg hp — full lap",   unit: "hp",     good: "up",      fmtFn: fmtI, v25: pw25.avgKw*1.341, v26: pw26.avgKw*1.341 },
-    { label: "Sustained hp (WOT)",  unit: "hp",     good: "up",      fmtFn: fmtI, v25: pw25.onKw*1.341,  v26: pw26.onKw*1.341  },
-    { label: "Wheel Elec Share",    unit: "% lap",      good: "up",      fmtFn: v=>fmt(v,1), v25: p25.pctElecOut, v26: p26.pctElecOut },
-    { label: "Avg kW — full lap",   unit: "kW",     good: "up",      fmtFn: fmtI, v25: pw25.avgKw,       v26: pw26.avgKw       },
-    { label: "Regen electric",      unit: "MJ/lap", good: "up",      fmtFn: fmt,  v25: p25.regenElec,    v26: p26.regenElec    },
-    { label: "SC fuel input",       unit: "MJ/lap", good: "down",    fmtFn: fmt,  v25: p25.scFuelInput,      v26: p26.scFuelInput      },
-    { label: "SC electric",         unit: "MJ/lap", good: "neutral", fmtFn: fmt,  v25: p25.scElec,           v26: p26.scElec           },
-    { label: "SC conversion loss",  unit: "MJ/lap", good: "down",    fmtFn: fmt,  v25: p25.scConversionLoss, v26: p26.scConversionLoss },
-    { label: "SC combustion loss",  unit: "MJ/lap", good: "down",    fmtFn: fmt,  v25: p25.scCombustionLoss, v26: p26.scCombustionLoss },
-    { label: "Pure ICE",            unit: "MJ/lap", good: "down",    fmtFn: fmt,  v25: p25.pureIceOut,       v26: p26.pureIceOut       },
-    { label: "Fuel / lap",          unit: "MJ",     good: "down",    fmtFn: fmt,  v25: p25.fuelMJLap,    v26: p26.fuelMJLap    },
-    { label: "MJ per liter",        unit: "MJ/ltr", good: "up",      fmtFn: v=>fmt(v,1), v25: mjPerLiter(p25.fuelKg,p25.fuelMJTotal), v26: mjPerLiter(p26.fuelKg,p26.fuelMJTotal) },
+    { label: "Sustained WOT", unit: "hp", v25: pw25.onKw * 1.34102, v26: pw26.onKw * 1.34102, fmtFn: fmtI, good: "up" },
+    { label: "Average full lap", unit: "hp", v25: pw25.avgKw * 1.34102, v26: pw26.avgKw * 1.34102, fmtFn: fmtI, good: "up" },
+    { label: "Useful wheel energy", unit: "MJ/lap", v25: p25.totalOut, v26: p26.totalOut, fmtFn: fmt, good: "up" },
+    { label: "Electric at wheels · sustained", unit: "%", v25: pw25.sustainedWheelElecPct, v26: pw26.sustainedWheelElecPct, fmtFn: v => fmt(v,1), good: "neutral" },
+    { label: "Recovered-energy origin", unit: "%", v25: p25.honestPctGreen, v26: p26.honestPctGreen, fmtFn: v => fmt(v,1), good: "up" },
+    { label: "Tank needed at entered flow", unit: "kg / GP", v25: p25.fullFlowTankKg, v26: p26.fullFlowTankKg, fmtFn: v => fmt(v,1), good: "down" },
   ];
-
-  const Row = ({ r, i, accent }) => {
-    const delta  = r.v26 - r.v25;
-    const chg    = pctChg(r.v25, r.v26);
-    const isPos  = delta >= 0;
-    const isGood = r.good === "neutral" ? null : r.good === "up" ? isPos : !isPos;
-    const dColor = isGood === null ? C.neutral : isGood ? C.green : C.red;
-    const bg     = i % 2 === 0 ? "#0a1120" : "transparent";
-    const tip    = TIPS[r.label];
-    return (
-      <div style={{ background: accent ? `${C.elec}10` : bg, borderRadius: 5, padding: "6px 6px", marginBottom: 1, border: accent ? `1px solid ${C.elec}55` : "none" }}>
-        <div style={{ fontSize: 9, color: accent ? C.elec : C.muted, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>
-          {tip ? <Tip text={tip}>{r.label} <span style={{ color: C.dim }}>({r.unit})</span></Tip> : <>{r.label} <span style={{ color: C.dim }}>({r.unit})</span></>}
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 72px 72px 54px", gap: 3, alignItems: "center" }}>
-          <div />
-          <div style={{ textAlign: "right", fontSize: 14, fontWeight: 700, color: C.era25 }}>{r.fmtFn(r.v25)}</div>
-          <div style={{ textAlign: "right", fontSize: 14, fontWeight: 700, color: C.era26 }}>{r.fmtFn(r.v26)}</div>
-          <div style={{ textAlign: "center" }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: dColor, background: `${dColor}25`, borderRadius: 3, padding: "2px 5px", display: "inline-block", whiteSpace: "nowrap" }}>
-              {chg === null ? "—" : `${sign(chg)}${Math.abs(chg) < 0.05 ? "~0" : fmt(chg, 1)}%`}
-            </span>
-          </div>
-        </div>
-      </div>
-    );
-  };
 
   return (
-    <div style={{ width: 320, flexShrink: 0, background: C.surf2, border: `1px solid ${C.border2}`, borderRadius: 10, padding: "1rem", display: "flex", flexDirection: "column" }}>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 72px 72px 54px", gap: 3, marginBottom: 8, paddingBottom: 8, borderBottom: `1px solid ${C.border}` }}>
-        <div style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.08em" }}>Metric</div>
-        <div style={{ fontSize: 10, color: C.era25, textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 700, textAlign: "right" }}>2025</div>
-        <div style={{ fontSize: 10, color: C.era26, textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 700, textAlign: "right" }}>2026</div>
-        <div style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em", textAlign: "center" }}>Chg</div>
+    <section style={{ background: C.surf2, border: `1px solid ${C.border2}`, borderRadius: 10, padding: "12px 14px", marginTop: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "baseline", marginBottom: 8 }}>
+        <div style={{ fontSize: 11, color: C.text, textTransform: "uppercase", letterSpacing: ".08em", fontWeight: 700 }}>Clean comparison</div>
+        <div style={{ fontSize: 9, color: C.dim }}>Only non-duplicative headline metrics</div>
       </div>
-
-      {/* Honest split section */}
-      <div style={{ fontSize: 9, color: C.elec, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4, fontWeight: 700 }}>
-        <Tip text={"Honest green vs combustion split.\nTrue green = only regen electric (MGU-K + MGU-H).\nCombustion = pure ICE + SC electric (SC is fuel-origin)."}>Honest split</Tip>
+      <div className="comparison-grid" style={{ padding: "0 7px 7px", borderBottom: `1px solid ${C.border}` }}>
+        <div style={{ fontSize: 9, color: C.muted, textTransform: "uppercase" }}>Metric</div>
+        <div style={{ fontSize: 9, color: C.era25, fontWeight: 700, textAlign: "right" }}>2025</div>
+        <div style={{ fontSize: 9, color: C.era26, fontWeight: 700, textAlign: "right" }}>2026</div>
+        <div style={{ fontSize: 9, color: C.muted, textAlign: "right" }}>Change</div>
       </div>
-      {/* Honest bars */}
-      <div style={{ marginBottom: 8 }}>
-        {[{ label: "2025", p: p25, color: C.era25 }, { label: "2026", p: p26, color: C.era26 }].map(({ label, p, color }) => (
-          <div key={label} style={{ marginBottom: 5 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: C.dim, marginBottom: 2 }}>
-              <span style={{ color }}>{label}</span>
-              <span style={{ color: C.elec }}>{fmt(p.honestPctGreen, 1)}% green</span>
-              <span style={{ color: C.ice }}>{fmt(p.honestPctCombust, 1)}% combustion</span>
+      {rows.map((r, i) => {
+        const delta = r.v26 - r.v25;
+        const chg = pctChg(r.v25, r.v26);
+        const isPos = delta >= 0;
+        const isGood = r.good === "neutral" ? null : r.good === "up" ? isPos : !isPos;
+        const dColor = isGood === null ? C.neutral : isGood ? C.green : C.red;
+        return (
+          <div key={r.label} className="comparison-grid" style={{ padding: "8px 7px", background: i % 2 === 0 ? "#0B1422" : "transparent", borderRadius: 5 }}>
+            <div>
+              <div style={{ fontSize: 10, color: C.text, fontWeight: 700 }}>{r.label}</div>
+              <div style={{ fontSize: 9, color: C.dim }}>{r.unit}</div>
             </div>
-            <div style={{ display: "flex", height: 10, borderRadius: 3, overflow: "hidden", background: "#0a1020" }}>
-              <div style={{ width: `${p.honestPctGreen}%`,   background: C.elec, transition: "width .2s" }} />
-              <div style={{ width: `${p.honestPctCombust}%`, background: C.ice,  transition: "width .2s" }} />
-            </div>
+            <div style={{ textAlign: "right", color: C.era25, fontWeight: 700 }}>{r.fmtFn(r.v25)}</div>
+            <div style={{ textAlign: "right", color: C.era26, fontWeight: 700 }}>{r.fmtFn(r.v26)}</div>
+            <div style={{ textAlign: "right", color: dColor, fontWeight: 700, fontSize: 11 }}>{chg == null ? "—" : `${sign(chg)}${fmt(chg,1)}%`}</div>
           </div>
-        ))}
-      </div>
-      {honestRows.map((r, i) => <Row key={i} r={r} i={i} accent />)}
-
-      <div style={{ height: 1, background: C.border, margin: "9px 0" }} />
-
-      {/* Actual wheel-delivery split: energy- and deployment-limited sustained WOT */}
-      <div style={{ fontSize: 9, color: C.text, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4, fontWeight: 700 }}>
-        <Tip text={`Actual to-wheel source split during the modeled sustained full-throttle window.
-
-Direct ICE is the sensibility-checked WOT combustion output. Electric includes recovered MGU energy plus SC electricity, because both are delivered through the motor. Both sides are limited by the real per-lap energy available and their instantaneous deployment ceilings.
-
-This answers how the power reaches the wheels, while the origin split above answers where the energy originally came from.`}>Wheel delivery · sustained WOT</Tip>
-      </div>
-      <div style={{ marginBottom: 7 }}>
-        {[
-          { label: "2025", pw: pw25, color: C.era25 },
-          { label: "2026", pw: pw26, color: C.era26 }
-        ].map(({ label, pw, color }) => (
-          <div key={label} style={{ marginBottom: 5 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9, color: C.dim, marginBottom: 2 }}>
-              <span style={{ color }}>{label}</span>
-              <span style={{ color: C.ice }}>{fmt(pw.sustainedWheelIcePct, 1)}% direct ICE</span>
-              <span style={{ color: C.elec }}>{fmt(pw.sustainedWheelElecPct, 1)}% electric</span>
-            </div>
-            <div style={{ display: "flex", height: 10, borderRadius: 3, overflow: "hidden", background: "#08101c", border: `1px solid ${C.border2}` }}>
-              <div style={{ width: `${pw.sustainedWheelIcePct}%`, background: C.ice, transition: "width .2s" }} />
-              <div style={{ width: `${pw.sustainedWheelElecPct}%`, background: C.elec, transition: "width .2s" }} />
-            </div>
-          </div>
-        ))}
-      </div>
-      {deliveryRows.map((r, i) => <Row key={`delivery-${i}`} r={r} i={i} accent />)}
-
-      <div style={{ height: 1, background: C.border, margin: "8px 0" }} />
-
-      {rows.map((r, i) => <Row key={i} r={r} i={i} />)}
-    </div>
+        );
+      })}
+    </section>
   );
 }
 
@@ -1150,201 +842,137 @@ function CtrlInput({ label, value, onChange, color, width = 72, tip }) {
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 function F1Calculator() {
-  const [trackIdx,    setTrackIdx]    = useState(0);
+  const [trackIdx, setTrackIdx] = useState(0);
   const [lapOverride, setLapOverride] = useState("");
-  const [lapTimeOvr,  setLapTimeOvr]  = useState("");
-  const [genEff,      setGenEff]      = useState(90);
-  
+  const [lapTimeOvr, setLapTimeOvr] = useState("");
+  const [genEff, setGenEff] = useState(90);
   const [throttlePct, setThrottlePct] = useState(TRACKS[0].throttle);
   const [nonWotFlowPct, setNonWotFlowPct] = useState(25);
 
   const [e25, setE25] = useState({ mgukLap: 2.0, mguhLap: 5.0, scLap: 0.0, fuelKg: 110, density: 44, mgukDeployKw: 120, fuelFlowKgh: 100, mguhPeakMult: 1.5, iceEff: 45 });
-  const [e26, setE26] = useState({ mgukLap: 4.5, mguhLap: 0.0, scLap: 4.0, fuelKg:  75, density: 42, mgukDeployKw: 350, fuelFlowKgh: 75,  mguhPeakMult: 1.5, iceEff: 46 });
+  const [e26, setE26] = useState({ mgukLap: 4.5, mguhLap: 0.0, scLap: 4.0, fuelKg: 75, density: 42, mgukDeployKw: 350, fuelFlowKgh: 75, mguhPeakMult: 1.5, iceEff: 46 });
 
-  const track   = TRACKS[trackIdx];
-  const laps    = lapOverride !== "" && Number(lapOverride) > 0 ? Number(lapOverride) : track.laps;
-  const lapTime = lapTimeOvr  !== "" && Number(lapTimeOvr)  > 0 ? Number(lapTimeOvr)  : track.lapTime;
+  const track = TRACKS[trackIdx];
+  const laps = lapOverride !== "" && Number(lapOverride) > 0 ? Number(lapOverride) : track.laps;
+  const lapTime = lapTimeOvr !== "" && Number(lapTimeOvr) > 0 ? Number(lapTimeOvr) : track.lapTime;
 
-  const p25  = calc(e25, laps, lapTime, genEff, throttlePct, nonWotFlowPct);
-  const p26  = calc(e26, laps, lapTime, genEff, throttlePct, nonWotFlowPct);
+  const p25 = calc(e25, laps, lapTime, genEff, throttlePct, nonWotFlowPct);
+  const p26 = calc(e26, laps, lapTime, genEff, throttlePct, nonWotFlowPct);
   const pw25 = calcPower(p25, e25, lapTime, throttlePct);
   const pw26 = calcPower(p26, e26, lapTime, throttlePct);
 
-  const set25 = f => v => setE25(p => ({ ...p, [f]: v }));
-  const set26 = f => v => setE26(p => ({ ...p, [f]: v }));
-
-  return (
-    <div style={{ background: C.bg, color: C.text, fontFamily: "'DM Mono','Fira Mono','Courier New',monospace", minHeight: "100vh", padding: "1.5rem", fontSize: 13 }}>
-      <div style={{ maxWidth: 1280, margin: "0 auto" }}>
-
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-end", marginBottom: 16, paddingBottom: 14, borderBottom: `1px solid ${C.border}` }}>
-          <div style={{ flex: 1, minWidth: 200 }}>
-            <div style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.14em", marginBottom: 3 }}>Formula 1</div>
-            <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: C.text, letterSpacing: "0.04em" }}>Power Unit Efficiency Calculator</h1>
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <label style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.08em" }}>Circuit</label>
-              <select value={trackIdx} onChange={e => { 
-                  const newIdx = Number(e.target.value);
-                  setTrackIdx(newIdx); 
-                  setLapOverride(""); 
-                  setLapTimeOvr(""); 
-                  setThrottlePct(TRACKS[newIdx].throttle);
-                }}
-                style={{ background: C.surf3, color: C.text, border: `1px solid ${C.border2}`, borderRadius: 5, padding: "6px 8px", fontFamily: "inherit", fontSize: 13 }}>
-                {TRACKS.map((t, i) => <option key={i} value={i}>{t.name} ({t.laps} laps)</option>)}
-              </select>
-            </div>
-            <CtrlInput label="Laps ↗" value={lapOverride || laps} onChange={setLapOverride} width={68} tip="Override the number of laps for this circuit.\nUseful for sprint races or custom scenarios." />
-            <CtrlInput label={`Lap time (s) [est. ${track.lapTime}]`} value={lapTimeOvr || lapTime} onChange={setLapTimeOvr} color={C.scElec} width={90} tip={`Estimated lap time for ${track.name}.\nUsed to calculate average power (MJ ÷ seconds).\nOverride for qualifying pace vs race pace.`} />
-            <CtrlInput label="Generator eff %" value={genEff} onChange={setGenEff} color={C.scElec} width={78} tip={"Superclipping generator efficiency.\nWhat fraction of mechanical SC energy becomes electric.\nOnly affects the SC path — not regen electric.\nCapped at ICE eff (can't recover more than ICE produced)."} />
-            <CtrlInput label="Full throttle % of lap" value={throttlePct} onChange={setThrottlePct} color={C.elec} width={88} tip={"Percentage of the lap spent at or near WOT (wide open throttle).\nNOT the same as 'on throttle' — this is flat-out only.\n\nExamples:\nMonaco ~20% — short straights, constant braking\nSilverstone ~55% — fast flowing, long straights\nMonza ~68% — temple of speed, minimal cornering\n\nThis compresses total lap energy into fewer seconds,\ngiving the sustained peak power the engine must deliver\nat full throttle. Closest to real 'max continuous output'."} />
-            <CtrlInput label="Rest-of-lap ICE check %" value={nonWotFlowPct} onChange={setNonWotFlowPct} color={C.ice} width={94} tip={`WHY THIS PARAMETER EXISTS
-
-The fuel-flow limit is an instantaneous maximum, not a realistic average for the whole lap. Without a second zone, the calculator could effectively assign nearly all available lap fuel to the flat-out seconds and exaggerate sustained ICE power.
-
-This editable percentage reserves a plausible average fuel-flow demand for the rest of the lap: partial-load acceleration, corner exits, short lifts, braking transitions and coasting. It is a sensibility check, not literal throttle position or known telemetry.
-
-25% is the practical default. A rough tuning range is 15–35%. Every ${FLOW_STEP_MS} ms rest-of-lap slice receives this fraction of the entered kg/h ceiling.`} />
-          </div>
-        </div>
-
-        {/* General disclaimer retained from the original app */}
-        <div style={{ background: `${C.elec}10`, border: `1px solid ${C.elec}66`, borderRadius: 8, padding: "12px 16px", marginBottom: 10, fontSize: 12, color: C.muted, lineHeight: 1.6 }}>
-          <span style={{ color: C.elec, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", marginRight: 8 }}>Disclaimer</span>
-          Numbers are largely estimates and guesstimates, though most data fields are fully editable so you can test your own theories. The full throttle percentage is a simplified approximation of the natural flat-out parts of the track. In reality, this varies by car type, aero settings, specific engine mapping, and grip levels, but the basic model still gives a reasonable ballpark figure per circuit.
-        </div>
-
-        {/* Specific explanation for the two-zone ICE sensibility model */}
-        <div style={{ background: `${C.elec}10`, border: `1px solid ${C.elec}66`, borderRadius: 8, padding: "12px 16px", marginBottom: 16, fontSize: 12, color: C.muted, lineHeight: 1.6 }}>
-          <div style={{ color: C.elec, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>ICE power sensibility check · why the lap has two zones</div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 7 }}>
-            <div style={{ background: `${C.elec}0D`, border: `1px solid ${C.elec}55`, borderRadius: 6, padding: "8px 10px" }}>
-              <span style={{ color: C.elec, fontWeight: 700 }}>Zone A · flat-out:</span> the selected WOT share may use up to the regulatory fuel-flow ceiling in each 10 ms slice.
-            </div>
-            <div style={{ background: `${C.ice}0D`, border: `1px solid ${C.ice}55`, borderRadius: 6, padding: "8px 10px" }}>
-              <span style={{ color: C.ice, fontWeight: 700 }}>Zone B · rest of lap:</span> an editable average flow reserves fuel for partial-load running outside the flat-out sections.
-            </div>
-          </div>
-          <span style={{ color: C.text, fontWeight: 700 }}>Why Zone B exists:</span> the kg/h limit describes an instantaneous ceiling, not realistic continuous use. This second zone prevents the calculator from concentrating the whole lap fuel budget into WOT and inflating sustained ICE power. It is a transparent sanity check, not a claim about actual throttle telemetry. The race-fuel allocation still caps the complete profile.
-        </div>
-        {/* End header information blocks */}
-
-        <div style={{ display: "flex", gap: 12, marginBottom: 10, alignItems: "stretch" }}>
-          <EraCard label="2025 regs" accentColor={C.era25} headerBg="#0C1E3D" p={p25} pw={pw25} throttlePct={throttlePct} lapTime={lapTime} era={e25} setEra={setE25} />
-          <EraCard label="2026 regs" accentColor={C.era26} headerBg="#2D0A20" p={p26} pw={pw26} throttlePct={throttlePct} lapTime={lapTime} era={e26} setEra={setE26} />
-          <ComparerPanel p25={p25} p26={p26} pw25={pw25} pw26={pw26} />
-        </div>
-
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "5px 18px", marginBottom: 12 }}>
-          {[
-            { color: C.elec,    label: "Regenerated electric — kinetic/exhaust recovery, no fuel burned" },
-            { color: C.wasteLt, label: "SC conversion loss — extra shaft-to-electric loss only" },
-            { color: C.scElec,  label: "Superclipped electric — fuel-origin, delivered via generator" },
-            { color: C.ice,     label: "Pure ICE — combustion direct to wheels" },
-          ].map((l, i) => (
-            <div key={i} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: C.muted }}>
-              <div style={{ width: 10, height: 10, borderRadius: 2, background: l.color, flexShrink: 0 }} />
-              {l.label}
-            </div>
-          ))}
-        </div>
-
-        <div style={{ background: C.surf, border: `1px solid ${C.border}`, borderRadius: 10, padding: "1rem 1.25rem" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "150px 1fr 1fr", gap: 8, marginBottom: 10 }}>
-            <div style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.08em" }}>Input</div>
-            <div style={{ fontSize: 10, color: C.era25, textTransform: "uppercase", letterSpacing: "0.08em", textAlign: "center", fontWeight: 700 }}>2025 regs</div>
-            <div style={{ fontSize: 10, color: C.era26, textTransform: "uppercase", letterSpacing: "0.08em", textAlign: "center", fontWeight: 700 }}>2026 regs</div>
-          </div>
-
-          <InputRow label="MGU-K" color={C.elec}
-            sub={<Tip text={"Motor Generator Unit — Kinetic.\nRecovers energy under braking, stores in battery.\nCapped at 2 MJ/lap in 2025 regs, increased in 2026.\nThis energy is genuinely green — no fuel burned."}>Kinetic braking recovery</Tip>}
-            left={<InputPair lapVal={e25.mgukLap} onLapChange={set25("mgukLap")} laps={laps} color={C.elec} />}
-            right={<InputPair lapVal={e26.mgukLap} onLapChange={set26("mgukLap")} laps={laps} color={C.elec} />}
-          />
-          <InputRow label="MGU-H" color={C.elec}
-            sub={<Tip text={"Motor Generator Unit — Heat.\nRecovers energy from exhaust heat via turbo.\nRemoved entirely in 2026 regulations — too complex and expensive.\nWas a major green energy source in 2025 and earlier."}>Exhaust heat recovery</Tip>}
-            left={<InputPair lapVal={e25.mguhLap} onLapChange={set25("mguhLap")} laps={laps} color={C.elec} />}
-            right={
-              <div>
-                <InputPair lapVal={0} onLapChange={() => {}} laps={laps} disabled />
-                <div style={{ fontSize: 10, color: C.dim, marginTop: 5 }}>Removed in 2026</div>
-              </div>
-            }
-          />
-          <InputRow label="Superclipping" color={C.scElec}
-            sub={<Tip text={"Target electrical energy delivered to the battery via overdriving the ICE.\nThe calculator works backwards to find the required fuel cost.\nOnly present in 2026 regs."}>Target SC Delivery</Tip>}
-            left={
-              <div>
-                <InputPair lapVal={0} onLapChange={() => {}} laps={laps} disabled />
-                <div style={{ fontSize: 10, color: C.dim, marginTop: 5 }}>No SC in 2025</div>
-              </div>
-            }
-            right={
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <InputPair lapVal={e26.scLap} onLapChange={set26("scLap")} laps={laps} color={C.scElec} />
-                <div style={{ display: "flex", gap: 16, paddingTop: 6, borderTop: `1px solid ${C.border}` }}>
-                  <StatItem label="Fuel input" val={fmt(p26.scFuelInput)} unit="MJ/lap" color={C.ice} tip="Total chemical fuel energy committed to the selected SC target." />
-                  <StatItem label="SC conv. loss" val={fmt(p26.scConversionLoss)} unit="MJ/lap" color={C.wasteLt} tip="Only the extra mechanical-to-electrical conversion loss. Normal ICE thermal loss is shown separately in the result card." />
-                </div>
-              </div>
-            }
-          />
-          <InputRow label="Thermal Eff." color={C.ice}
-            sub={<Tip text={"ICE combustion thermal efficiency — pure fuel burning only.\n\nThis is NOT the '50%+' figure quoted by F1 and teams.\nThat figure is system efficiency including MGU-H exhaust recovery,\nwhich is already modeled separately in this app as regen electric.\nUsing 50%+ here would double-count MGU-H energy.\n\nThe foundation of pure ICE output and superclipped electric output."}>ICE Efficiency</Tip>}
-            left={
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <NumInput value={e25.iceEff} onChange={set25("iceEff")} color={C.ice} width={82} />
-                <span style={{ fontSize: 13, color: C.dim }}>%</span>
-              </div>
-            }
-            right={
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <NumInput value={e26.iceEff} onChange={set26("iceEff")} color={C.ice} width={82} />
-                <span style={{ fontSize: 13, color: C.dim }}>%</span>
-              </div>
-            }
-          />
-          <InputRow label="Fuel" color={C.ice} last
-            sub={<Tip text={"Total fuel allowance for the race.\nSet the mass (kg) and energy density (MJ/kg) separately,\nor edit total MJ directly.\n2025 regs: up to 110 kg. 2026 regs: ~70 kg cap."}>Race fuel allowance</Tip>}
-            left={
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <FuelInputs d={e25} setD={setE25} />
-                <div style={{ display: "flex", gap: 16, paddingTop: 6, borderTop: `1px solid ${C.border}` }}>
-                  <StatItem
-                    label="Fuel / lap"
-                    val={fmt(p25.fuelMJLap)}
-                    unit="MJ"
-                    color={C.ice}
-                    tip={`Usable lap fuel is the smaller of the race allocation (${fmt(p25.nominalFuelMJLap)} MJ) and the two-zone ICE sensibility capacity (${fmt(p25.profileFuelMJLap)} MJ). Zone A flat-out step: ${fmt(p25.modeledWotFuelKgPerStep * 1000, 4)} g per ${p25.flowStepMs} ms. Zone B rest-of-lap check: ${fmt(p25.modeledNonWotFuelKgPerStep * 1000, 4)} g. Zone B is an editable plausibility assumption, not telemetry.`}
-                  />
-                  <StatItem label="ICE out" val={fmt(p25.pureIceOut)} unit="MJ/lap" color={C.ice} tip="Remaining fuel after scFuelCost is removed, × ICE eff." />
-                </div>
-              </div>
-            }
-            right={
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <FuelInputs d={e26} setD={setE26} />
-                <div style={{ display: "flex", gap: 16, paddingTop: 6, borderTop: `1px solid ${C.border}` }}>
-                  <StatItem
-                    label="Fuel / lap"
-                    val={fmt(p26.fuelMJLap)}
-                    unit="MJ"
-                    color={C.ice}
-                    tip={`Usable lap fuel is the smaller of the race allocation (${fmt(p26.nominalFuelMJLap)} MJ) and the two-zone ICE sensibility capacity (${fmt(p26.profileFuelMJLap)} MJ). Zone A flat-out step: ${fmt(p26.modeledWotFuelKgPerStep * 1000, 4)} g per ${p26.flowStepMs} ms. Zone B rest-of-lap check: ${fmt(p26.modeledNonWotFuelKgPerStep * 1000, 4)} g. Zone B is an editable plausibility assumption, not telemetry.`}
-                  />
-                  <StatItem label="ICE out" val={fmt(p26.pureIceOut)} unit="MJ/lap" color={C.ice} tip="Remaining fuel after scFuelCost is removed, × ICE eff." />
-                </div>
-              </div>
-            }
-          />
-        </div>
-
-        <div style={{ marginTop: 10, fontSize: 10, color: C.dim, textAlign: "right" }}>
-          ICE sensibility model: kg/h → 10 ms ceiling · Zone A flat-out · Zone B editable rest-of-lap demand · race allocation enforced
+  const InputField = ({ label, value, onChange, unit, color = C.text, disabled = false, tip }) => {
+    const labelNode = <div style={{ fontSize: 9, color: disabled ? C.dim : C.muted, textTransform: "uppercase", letterSpacing: ".055em", lineHeight: 1.3, minHeight: 24 }}>{label}</div>;
+    return (
+      <div style={{ background: disabled ? "#0C1420" : C.surf3, border: `1px solid ${disabled ? C.border : C.border2}`, borderRadius: 7, padding: "8px 9px", opacity: disabled ? .68 : 1 }}>
+        {tip ? <Tip text={tip}>{labelNode}</Tip> : labelNode}
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
+          <NumInput value={value} onChange={onChange} disabled={disabled} color={color} width={76} />
+          <span style={{ fontSize: 10, color: C.dim, lineHeight: 1.25 }}>{unit}</span>
         </div>
       </div>
+    );
+  };
+
+  const EraInputCard = ({ label, accentColor, state, setState, is2026 }) => {
+    const set = key => value => setState(prev => ({ ...prev, [key]: value }));
+    return (
+      <div style={{ background: C.surf2, border: `1px solid ${accentColor}66`, borderRadius: 9, padding: "11px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginBottom: 9 }}>
+          <div style={{ color: accentColor, fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".1em" }}>{label}</div>
+          <div style={{ fontSize: 9, color: C.dim }}>all era-specific inputs</div>
+        </div>
+
+        <div style={{ fontSize: 9, color: C.ice, textTransform: "uppercase", letterSpacing: ".07em", fontWeight: 700, marginBottom: 5 }}>Fuel and combustion</div>
+        <div className="field-grid">
+          <InputField label="Race fuel" value={state.fuelKg} onChange={set("fuelKg")} unit="kg / GP" color={C.ice} tip="Total race fuel mass used by the model." />
+          <InputField label="Fuel energy density" value={state.density} onChange={set("density")} unit="MJ/kg" color={C.ice} tip="Chemical energy content per kilogram of fuel." />
+          <InputField label="Instantaneous flow ceiling" value={state.fuelFlowKgh} onChange={set("fuelFlowKgh")} unit="kg/h" color={C.ice} tip="Input stays in kg/h. Internally it is treated as a continuous instantaneous rate ceiling, not an hourly allowance." />
+          <InputField label="ICE thermal efficiency" value={state.iceEff} onChange={set("iceEff")} unit="%" color={C.ice} tip="Combustion-only thermal efficiency. Recovered MGU-H energy is modeled separately." />
+        </div>
+
+        <div style={{ fontSize: 9, color: C.elec, textTransform: "uppercase", letterSpacing: ".07em", fontWeight: 700, margin: "10px 0 5px" }}>Electric systems</div>
+        <div className="field-grid">
+          <InputField label="MGU-K recovered" value={state.mgukLap} onChange={set("mgukLap")} unit="MJ/lap" color={C.elec} tip="Kinetic energy recovered under braking per lap." />
+          <InputField label="MGU-K deploy ceiling" value={state.mgukDeployKw} onChange={set("mgukDeployKw")} unit="kW" color={C.elec} tip="Maximum electric deployment rate used by sustained and peak calculations." />
+          <InputField label="MGU-H recovered" value={state.mguhLap} onChange={set("mguhLap")} unit="MJ/lap" color={C.elec} disabled={is2026} tip={is2026 ? "MGU-H is removed in the 2026 model." : "Exhaust-energy recovery per lap."} />
+          <InputField label="MGU-H peak multiplier" value={state.mguhPeakMult} onChange={set("mguhPeakMult")} unit="× average" color={C.elec} disabled={is2026} tip={is2026 ? "Not applicable without MGU-H." : "Rough multiplier used only for estimated peak MGU-H output."} />
+        </div>
+
+        <div style={{ fontSize: 9, color: C.scElec, textTransform: "uppercase", letterSpacing: ".07em", fontWeight: 700, margin: "10px 0 5px" }}>Superclipping</div>
+        <div className="field-grid">
+          <InputField label="SC electric target" value={state.scLap} onChange={set("scLap")} unit="MJ/lap delivered" color={C.scElec} disabled={!is2026} tip={!is2026 ? "No superclipping target in the 2025 comparison model." : "Electrical energy delivered by the SC path. Fuel input and losses are calculated from efficiency."} />
+          <div style={{ gridColumn: "span 3", background: C.surf3, border: `1px solid ${C.border}`, borderRadius: 7, padding: "8px 10px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+            <span style={{ fontSize: 9, color: C.muted, lineHeight: 1.45 }}>Computed race fuel energy</span>
+            <span style={{ fontSize: 13, color: C.ice, fontWeight: 700 }}>{fmtI(state.fuelKg * state.density)} MJ</span>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div style={{ background: C.bg, color: C.text, fontFamily: "'DM Mono','Fira Mono','Courier New',monospace", minHeight: "100vh", padding: "1.25rem", fontSize: 13 }}>
+      <main style={{ maxWidth: 1380, margin: "0 auto" }}>
+        <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 14, paddingBottom: 12, marginBottom: 12, borderBottom: `1px solid ${C.border}` }}>
+          <div>
+            <div style={{ fontSize: 9, color: C.muted, textTransform: "uppercase", letterSpacing: ".16em", marginBottom: 4 }}>Formula 1</div>
+            <h1 style={{ margin: 0, fontSize: 20, color: C.text, letterSpacing: ".025em" }}>Power Unit Efficiency Calculator</h1>
+          </div>
+          <div style={{ fontSize: 9, color: C.dim, textAlign: "right" }}>Inputs first · headline outputs second · diagnostics folded away</div>
+        </header>
+
+        <details className="clean-details" open>
+          <summary>Scenario and assumptions</summary>
+          <div className="clean-details-body">
+            <div className="common-controls-grid">
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <label style={{ fontSize: 9, color: C.muted, textTransform: "uppercase", letterSpacing: ".06em" }}>Circuit</label>
+                <select value={trackIdx} onChange={e => {
+                  const next = Number(e.target.value);
+                  setTrackIdx(next);
+                  setLapOverride("");
+                  setLapTimeOvr("");
+                  setThrottlePct(TRACKS[next].throttle);
+                }} style={{ width: "100%", background: C.surf3, color: C.text, border: `1px solid ${C.border2}`, borderRadius: 6, padding: "7px 8px", fontFamily: "inherit", fontSize: 12 }}>
+                  {TRACKS.map((t, i) => <option key={t.name} value={i}>{t.name} · {t.laps} laps</option>)}
+                </select>
+              </div>
+              <CtrlInput label="Laps" value={lapOverride || laps} onChange={setLapOverride} width={82} tip="Override the selected circuit's lap count." />
+              <CtrlInput label="Lap time" value={lapTimeOvr || lapTime} onChange={setLapTimeOvr} color={C.scElec} width={82} tip={`Seconds per lap. Track estimate: ${track.lapTime}s.`} />
+              <CtrlInput label="Flat-out share" value={throttlePct} onChange={setThrottlePct} color={C.elec} width={82} tip="Estimated percentage of the lap spent at or near wide-open throttle." />
+              <CtrlInput label="Rest-of-lap flow" value={nonWotFlowPct} onChange={setNonWotFlowPct} color={C.ice} width={82} tip="Editable average fuel-flow demand outside flat-out running. It is a sensibility check, not telemetry. Default 25%." />
+              <CtrlInput label="SC generator eff." value={genEff} onChange={setGenEff} color={C.scElec} width={82} tip="Mechanical-to-electrical efficiency of the superclipping generator path." />
+            </div>
+
+            <div style={{ marginTop: 11, padding: "9px 11px", background: `${C.elec}0D`, border: `1px solid ${C.elec}55`, borderRadius: 7, fontSize: 10, color: C.muted, lineHeight: 1.55 }}>
+              <span style={{ color: C.elec, fontWeight: 700 }}>Disclaimer:</span> Numbers are largely estimates and guesstimates, though most data fields are fully editable so you can test your own theories. The full throttle percentage is a simplified approximation of the natural flat-out parts of the track. In reality, this varies by car type, aero settings, specific engine mapping, and grip levels, but the basic model still gives a reasonable ballpark figure per circuit.
+              <span style={{ display: "block", marginTop: 4 }}><strong style={{ color: C.text }}>Two-zone note:</strong> flat-out time may use up to the instantaneous ceiling; the rest-of-lap percentage reserves plausible partial-load fuel demand so the model does not concentrate the whole lap budget into WOT. The kg/h ceiling is treated continuously. Any 10 ms wording appears only in technical tooltips as an illustrative packet, not an FIA sampling claim.</span>
+            </div>
+
+            <div className="era-inputs-grid" style={{ marginTop: 12 }}>
+              <EraInputCard label="2025 inputs" accentColor={C.era25} state={e25} setState={setE25} is2026={false} />
+              <EraInputCard label="2026 inputs" accentColor={C.era26} state={e26} setState={setE26} is2026={true} />
+            </div>
+          </div>
+        </details>
+
+        <div className="results-grid" style={{ marginTop: 12 }}>
+          <EraCard label="2025 regs" accentColor={C.era25} headerBg="#0C1E3D" p={p25} pw={pw25} throttlePct={throttlePct} lapTime={lapTime} era={e25} />
+          <EraCard label="2026 regs" accentColor={C.era26} headerBg="#2D0A20" p={p26} pw={pw26} throttlePct={throttlePct} lapTime={lapTime} era={e26} />
+        </div>
+
+        <ComparerPanel p25={p25} p26={p26} pw25={pw25} pw26={pw26} />
+
+        <div style={{ marginTop: 10, display: "flex", flexWrap: "wrap", gap: "5px 15px", fontSize: 9, color: C.muted }}>
+          {[
+            { color: C.elec, label: "Recovered / electric delivery" },
+            { color: C.scElec, label: "SC electricity · combustion-origin" },
+            { color: C.ice, label: "Direct combustion output" },
+            { color: C.wasteLt, label: "SC conversion loss only" },
+          ].map(item => <span key={item.label} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><i style={{ width: 9, height: 9, borderRadius: 2, background: item.color, display: "inline-block" }} />{item.label}</span>)}
+        </div>
+      </main>
     </div>
   );
 }
